@@ -263,6 +263,8 @@
 .catsg-card p{margin:0 0 14px;font-size:14.5px}
 .catsg-stars{display:flex;justify-content:center;gap:6px;margin:6px 0 10px;direction:ltr}
 .catsg-stars svg{width:44px;height:44px}
+.catsg-miss{margin:0 0 14px;padding:0 18px 0 0;text-align:start;font-size:14.5px}
+[dir=ltr] .catsg-miss{padding:0 0 0 18px}
 .catsg-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .catsg .catsg-go{background:#e8798f;color:#fff;box-shadow:0 4px 0 #b9506a;font-size:17px;padding:0 20px;min-height:44px}
 .catsg .catsg-go:active{box-shadow:0 1px 0 #b9506a}
@@ -533,6 +535,19 @@
       const mate = P.find((q) => q !== p && q.buddy === p.buddy);
       return !!mate && !!mate.placed && at.some((c) => N4.some((d) => occ[K(c[0] + d[0], c[1] + d[1])] === mate.i));
     }
+    // A cat that sits on the rug without what it asked for (a buddy only counts once both are down).
+    function unmet(p) {
+      if (!p.placed || !p.wish || wishOk(p)) return false;
+      if (p.wish !== 'buddy') return true;
+      const mate = P.find((q) => q !== p && q.buddy === p.buddy); return !!mate && !!mate.placed;
+    }
+    const WISH = {
+      sun: ['القطة دي عايزة شمس: خلّي جزء منها فوق مربع شمس أصفر.', 'This cat wants sun: put part of it on a yellow sunbeam square.', 'قطة عايزة جزء منها فوق مربع شمس أصفر', 'A cat wants part of it on a yellow sunbeam square'],
+      pillow: ['القطة دي عايزة مخدة: خلّي جزء منها فوق مخدة زرقا.', 'This cat wants a pillow: put part of it on a blue pillow.', 'قطة عايزة جزء منها فوق مخدة زرقا', 'A cat wants part of it on a blue pillow'],
+      buddy: ['القطتين اللي عليهم نفس القلب أصحاب: لازم يبقوا لازقين في بعض.', 'The two cats with the same heart are buddies: they must touch.', 'القطتين اللي عليهم نفس القلب لازم يبقوا لازقين في بعض', 'The two cats with the same heart must touch']
+    };
+    // Said right when a cat lands without its wish, so the stars are no surprise at the end.
+    function nag(p) { if (!stuck && !won && unmet(p)) { const x = WISH[p.wish]; say(T(x[0], x[1]) + ' ' + T('(ده اللي بيجيب النجوم)', '(this is what earns the stars)'), true); p.wob = 0.5; } }
     // the nearest spot around where the cat is held that it fits
     function snapSpot(p) {
       const fx = (p.x - board.ox) / board.cs; const fy = (p.y - board.oy) / board.cs; let best = null; let low = 0.62;
@@ -574,12 +589,19 @@
         P.filter((p) => p.hmm).forEach((p) => { unplace(p); p.hmm = false; p.ts = 0.6; p.sq = 0.8; });
         stuck = false; mrrp(0.9);
       }
+      const offPlan = (p) => p.placed && keyOf(absCells(p)) !== p.solKey;
+      if (P.every((p) => p.placed)) { // the rug is full but a wish is missing: lift what is out of place
+        if (!P.some(unmet)) return;
+        P.filter(offPlan).forEach((p) => { unplace(p); p.ts = 0.6; p.sq = 0.8; }); mrrp(0.9);
+      }
       const rem = P.filter((p) => !p.placed);
       if (!rem.length) return;
       const planMove = (p) => ({ p, cells: norm(p.sol), gx: Math.min(...p.sol.map((c) => c[0])), gy: Math.min(...p.sol.map((c) => c[1])) });
       const onPlan = P.every((p) => !p.placed || keyOf(absCells(p)) === p.solKey);
       let move = null;
-      if (onPlan) move = planMove(rem[0]); else { const res = solve(L.cells, filledBut(new Set()), rem, 200000); if (res.ok) move = res.moves[0]; }
+      // prefer the spot the level was made with (it grants every wish) whenever the rest still fits after it
+      const free = onPlan ? null : rem.find((p) => p.sol.every((c) => occ[K(c[0], c[1])] === undefined) && solve(L.cells, (x, y) => occ[K(x, y)] !== undefined || p.sol.some((c) => c[0] === x && c[1] === y), rem.filter((q) => q !== p), 60000).ok === true);
+      if (onPlan) move = planMove(rem[0]); else if (free) move = planMove(free); else { const res = solve(L.cells, filledBut(new Set()), rem, 200000); if (res.ok) move = res.moves[0]; }
       if (!move) { // the search gave up: go back to the way the level was made
         P.forEach((p) => { if (p.placed && keyOf(absCells(p)) !== p.solKey) { unplace(p); p.ts = 0.6; } });
         move = planMove(P.find((q) => !q.placed));
@@ -598,18 +620,25 @@
       const stars = wishers.length ? 1 + Math.round((2 * happy) / wishers.length) : 3;
       prog().stars[level] = Math.max(prog().stars[level] || 0, stars);
       if (level >= top) top = level + 1;
-      persist();
+      persist(); bestBox.innerHTML = [0, 1, 2].map((i) => starSvg(i < prog().stars[level])).join('');
       if (opt.onWin) { try { opt.onWin(level, stars, diff); } catch (e) { /* the host's business */ } }
       later(() => { fanfare(); burst(W / 2, H / 2, 'conf', 90); P.forEach((p) => { p.sq = 1.2; }); }, 350);
       later(() => {
         const perfect = stars === 3;
         const card = el('div', 'catsg-card');
         card.append(el('h3', '', perfect ? T('كل القطط مبسوطة!', 'Every cat is happy!') : T('برافو!', 'Well done!')), el('div', 'catsg-stars', [0, 1, 2].map((i) => starSvg(i < stars)).join('')));
-        const line = el('p'); line.textContent = perfect ? T('كل قطة أخدت المكان اللي بتحبه.', 'Each cat got the spot it likes.') : T(`${happy} من ${wishers.length} طلبات اتحققت. جرّب تاني عشان الـ٣ نجوم.`, `${happy} of ${wishers.length} wishes granted. Try again for three stars.`);
+        const line = el('p'); line.textContent = perfect ? T('كل قطة أخدت المكان اللي بتحبه.', 'Each cat got the spot it likes.') : T('السجادة اتملت، بس عشان النجمة التالتة:', 'The rug is full. For the third star:');
         const acts = el('div', 'catsg-acts');
-        if (!perfect) acts.append(btn('', T('العب تاني', 'Play again'), T('العب تاني', 'Play again'), () => { startLevel(); mrrp(1); }));
+        card.append(line);
+        if (!perfect) {
+          const kinds = [...new Set(P.filter(unmet).map((p) => p.wish))]; const list = el('ul', 'catsg-miss');
+          kinds.forEach((k) => { const li = el('li'); li.textContent = T(WISH[k][2], WISH[k][3]); list.append(li); });
+          const fix = btn('', '', T('أصلّحها', 'Let me fix it'), () => { won = false; closeSheet(); review(); const first = P.find(unmet); if (first) { first.wob = 1; const x = WISH[first.wish]; say(T(x[0], x[1]) + ' ' + T('القطط اللي دايرتها حمرا هي اللي ناقصها حاجة.', 'Cats with a red ring are the ones missing something.'), true); } });
+          fix.textContent = T('أصلّحها', 'Let me fix it'); fix.dataset.act = 'fix';
+          card.append(list); acts.append(fix);
+        }
         acts.append(btn('catsg-go', T('المستوى اللي بعده', 'Next level'), T('المستوى اللي بعده', 'Next level'), () => go(level + 1)));
-        card.append(line, acts); sheet(card, false);
+        card.append(acts); sheet(card, false);
         prevB.disabled = level <= 1; nextB.disabled = level >= top;
       }, 1300);
     }
@@ -683,7 +712,7 @@
       const lift = p.drag ? 1.06 : 1;
       g.save(); g.translate(px + cx, py + cy + hop + (p.drag ? -4 : 0)); g.rotate(wob); g.scale((1 + sq) * breathe * lift, ((1 - sq) / breathe) * lift); g.translate(-cx, -cy);
       g.save(); g.translate(u * 0.04, u * (p.drag ? 0.16 : 0.07)); g.fillStyle = 'rgba(90,40,30,.22)'; g.fill(bodyPath(p.cells, u, 0)); g.restore();
-      const happy = won || (p.placed && wishOk(p));
+      const happy = !!p.placed && wishOk(p); const sad = unmet(p);
       // tail
       const tx = (ht.tail[0] + 0.5) * u + ht.dir[0] * u * 0.42; const ty = (ht.tail[1] + 0.5) * u + ht.dir[1] * u * 0.42; const wag = Math.sin(time * (happy && p.wish ? 6 : 3) + p.seed) * 0.25 * u;
       const ex = tx + ht.dir[0] * u * 0.38 + ht.dir[1] * wag; const ey = ty + ht.dir[1] * u * 0.38 + ht.dir[0] * wag;
@@ -751,7 +780,7 @@
         g.fillStyle = '#4a2f2a'; g.beginPath(); g.arc(bx, by + br * 0.52, u * 0.028, 0, 7); g.fill();
       } else if (p.wish) {
         const ok = p.placed && wishOk(p);
-        g.fillStyle = ok ? '#8fdc9c' : '#fff'; g.strokeStyle = ok ? '#3f9a52' : '#4a2f2a'; g.lineWidth = u * 0.035; g.beginPath(); g.arc(bx, by, br, 0, 7); g.fill(); g.stroke();
+        g.fillStyle = ok ? '#8fdc9c' : '#fff'; g.strokeStyle = ok ? '#3f9a52' : sad ? '#e0566f' : '#4a2f2a'; g.lineWidth = u * (sad ? 0.065 : 0.035); g.beginPath(); g.arc(bx, by, br * (sad ? 1.08 + 0.12 * Math.abs(Math.sin(time * 5)) : 1), 0, 7); g.fill(); g.stroke();
         if (p.wish === 'sun') {
           g.fillStyle = '#ffb81f'; g.beginPath(); g.arc(bx, by, br * 0.38, 0, 7); g.fill(); g.strokeStyle = '#f09a0a'; g.lineWidth = u * 0.028;
           for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; g.beginPath(); g.moveTo(bx + Math.cos(a) * br * 0.55, by + Math.sin(a) * br * 0.55); g.lineTo(bx + Math.cos(a) * br * 0.8, by + Math.sin(a) * br * 0.8); g.stroke(); }
@@ -867,7 +896,20 @@
       drawBoard();
       for (const p of P) if (!p.placed && !p.drag) drawCat(p, p.x, p.y, board.cs * p.s);
       for (const p of P) if (p.placed && !p.drag) drawCat(p, p.x, p.y, board.cs * p.s);
-      for (const c of L.cells) if (L.cell[K(c[0], c[1])].sun && occ[K(c[0], c[1])] !== undefined) { g.fillStyle = 'rgba(255,226,120,.22)'; g.fillRect(board.ox + c[0] * board.cs, board.oy + c[1] * board.cs, board.cs, board.cs); }
+      // sun and pillows stay readable under a cat: a light tint and a small mark in the corner of the square
+      for (const c of L.cells) {
+        const at = L.cell[K(c[0], c[1])]; const o = occ[K(c[0], c[1])];
+        if (o === undefined || (!at.sun && !at.pillow) || (P[o] && P[o].drag)) continue;
+        const cs = board.cs; const X = board.ox + c[0] * cs; const Y = board.oy + c[1] * cs; const mx = X + cs * 0.2; const my = Y + cs * 0.8; const r = cs * 0.11;
+        if (at.sun) {
+          g.fillStyle = 'rgba(255,214,90,.3)'; g.beginPath(); g.roundRect(X + 3, Y + 3, cs - 6, cs - 6, cs * 0.2); g.fill();
+          g.fillStyle = '#fff'; g.beginPath(); g.arc(mx, my, r * 1.45, 0, 7); g.fill(); g.fillStyle = '#ffb81f'; g.beginPath(); g.arc(mx, my, r * 0.6, 0, 7); g.fill();
+          g.strokeStyle = '#f09a0a'; g.lineWidth = cs * 0.022; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; g.beginPath(); g.moveTo(mx + Math.cos(a) * r * 0.8, my + Math.sin(a) * r * 0.8); g.lineTo(mx + Math.cos(a) * r * 1.15, my + Math.sin(a) * r * 1.15); g.stroke(); }
+        } else {
+          g.fillStyle = 'rgba(120,170,235,.28)'; g.beginPath(); g.roundRect(X + 3, Y + 3, cs - 6, cs - 6, cs * 0.2); g.fill();
+          g.fillStyle = '#fff'; g.beginPath(); g.arc(mx, my, r * 1.45, 0, 7); g.fill(); g.fillStyle = '#6fa3e6'; g.beginPath(); g.roundRect(mx - r * 0.85, my - r * 0.6, r * 1.7, r * 1.2, r * 0.4); g.fill();
+        }
+      }
       for (const p of P) {
         if (!p.drag) continue;
         const spot = p.s > 0.9 ? snapSpot(p) : null;
@@ -907,7 +949,7 @@
           const spot = [[0, 0], [-1, 0], [0, -1], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]].find((d) => canPlace(p, was[0] + d[0], was[1] + d[1]));
           if (spot) place(p, was[0] + spot[0], was[1] + spot[1]); else { p.ts = 0.6; meow(p.pitch, 0.25); }
         }
-        layoutTray(); review(); checkWin(); return;
+        layoutTray(); review(); nag(p); checkWin(); return;
       }
       p.drag = false;
       const spot = snapSpot(p);
@@ -923,7 +965,7 @@
         const toys = over.filter((at) => at.toy);
         if (toys.length && over.length === p.cells.length) { toys.forEach((at) => { at.jump = 1; }); say(T('في لعبة في السكة: دوس عليها عشان تشيلها الأول.', 'A toy is in the way: tap it away first.'), true); layoutTray(); checkWin(); return; }
       }
-      layoutTray(); review(); checkWin();
+      layoutTray(); review(); if (p.placed) nag(p); checkWin();
     }
     function turnHeld() { if (!grab || !grab.moved) return false; const p = grab.p; turn(p); const d = dims(p.cells); grab.ox = d[0] / 2; grab.oy = d[1] / 2; p.x = grab.mx - grab.ox * board.cs * p.s; p.y = grab.my - grab.oy * board.cs * p.s - (grab.touch ? board.cs * 0.55 : 0); return true; }
     const onKey = (e) => { if ((e.key === 'r' || e.key === 'R' || e.key === ' ') && turnHeld()) e.preventDefault(); };
