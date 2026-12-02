@@ -1,0 +1,75 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, bsbs-android]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Version
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -nE 's/.*appVersionName"\) as String\?\) \?: "([^"]+)".*/\1/p' app/build.gradle.kts)
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          if gh release view "bsbs-v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version $V"
+
+      - name: Build
+        run: |
+          set +e
+          gradle --no-daemon assembleRelease -PappVersionName=${{ steps.ver.outputs.name }} -PappVersionCode=${{ steps.ver.outputs.code }} 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            # surface the errors as annotations (readable without logs access)
+            grep -E "^e: |What went wrong|Could not|error:|> " build.log | grep -v "^> Task" | head -80 > errs.txt
+            split -l 8 errs.txt chunk_
+            for c in chunk_*; do echo "::error::$(sed ':a;N;$!ba;s/\n/%0A/g' "$c")"; done
+            exit 1
+          fi
+
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/Bsbs-${{ steps.ver.outputs.name }}.apk"
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bsbs-${{ steps.ver.outputs.name }}
+          path: out/*.apk
+
+      - name: Release
+        if: steps.ver.outputs.release == 'true' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bsbs-v${{ steps.ver.outputs.name }}
+          name: Bsbs ${{ steps.ver.outputs.name }}
+          target_commitish: ${{ github.sha }}
+          files: out/*.apk
+          body: |
+            بسبس ${{ steps.ver.outputs.name }}
+            نزّل ملف الـ APK وثبّته. التحديث بيتثبت فوق القديم، ومستوياتك وإعداداتك بتفضل زي ما هي.
