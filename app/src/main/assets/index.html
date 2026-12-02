@@ -10,10 +10,15 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#f6dcc4;font:16px/1.4 "Baloo Bhaijaan 2",system-ui,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;overscroll-behavior:none}
 #game{position:fixed;inset:0}
 #game .catsg{border-radius:0}
+#upd{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:4px;background:#e8798f;color:#fff;border-radius:99px;box-shadow:0 4px 0 #b9506a,0 10px 24px #0003;padding:4px;max-width:94vw}
+#upd.on{display:flex}
+#upd button{font:inherit;font-weight:700;border:0;background:transparent;color:inherit;min-height:44px;padding:0 16px;border-radius:99px}
+#upd .x{min-width:44px;padding:0;font-size:20px;background:#0002}
 </style>
 </head>
 <body>
 <div id="game"></div>
+<div id="upd"><button id="updGo" type="button"></button><button id="updNo" class="x" type="button" aria-label="إخفاء">×</button></div>
 <script src="cats.js"></script>
 <script>
 {
@@ -24,6 +29,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#f6dcc4;font:16px/1.4 
   });
   window.game = game;
   // The phone's back button: close a sheet, or go from a level to the first screen; true means "handled".
+  // A newer version exists (the app checked GitHub): offer it; the browser downloads the APK.
+  const upd = document.getElementById('upd');
+  window.bsbsUpdate = (version) => {
+    document.getElementById('updGo').textContent = 'في نسخة جديدة ' + version + ' — دوس للتحديث';
+    upd.classList.add('on');
+  };
+  document.getElementById('updGo').addEventListener('click', () => { if (bridge && bridge.update) bridge.update(); });
+  document.getElementById('updNo').addEventListener('click', () => upd.classList.remove('on'));
+  if (bridge && bridge.ready) bridge.ready();
   window.bsbsBack = () => {
     if (game.atHome()) return false;
     game.home();

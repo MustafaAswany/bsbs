@@ -2,7 +2,7 @@ plugins {
     id("com.android.application")
 }
 
-val appVersionName = (project.findProperty("appVersionName") as String?) ?: "1.0.0"
+val appVersionName = (project.findProperty("appVersionName") as String?) ?: "1.1.0"
 val appVersionCode = ((project.findProperty("appVersionCode") as String?) ?: "1").toInt()
 
 android {
