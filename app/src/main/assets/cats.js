@@ -133,37 +133,10 @@
     const pick = (list) => list[Math.floor(rnd() * list.length)];
     const shuffle = (list) => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
     const cell = {}; cells.forEach((c) => { cell[K(c[0], c[1])] = { sun: 0, pillow: 0, toy: 0 }; });
-    const owner = new Map(); sol.forEach((pc, i) => pc.forEach((c) => owner.set(K(c[0], c[1]), i)));
     const cats = sol.map((pc) => ({ cells: norm(pc), sol: pc.map((c) => c.slice()), ci: Math.floor(rnd() * 7), pat: pick(PATS), seed: rnd() * 1000, wish: null, buddy: 0, pitch: 0.8 + rnd() * 0.5 }));
 
-    // wishes are read off the hidden solution, so three stars are always possible
-    let wishes = n < 3 ? 0 : n === 3 ? 1 : Math.min(Math.ceil(cats.length * 0.6), d === 0 ? 2 : 1 + Math.floor(n / 3));
-    let pair = 1;
-    const give = (i, kind2) => {
-      const c = cats[i];
-      if (kind2 === 'buddy') {
-        const near = new Set();
-        for (const q of c.sol) for (const d of N4) { const j = owner.get(K(q[0] + d[0], q[1] + d[1])); if (j !== undefined && j !== i && !cats[j].wish) near.add(j); }
-        if (!near.size) return false;
-        const j = pick([...near]); c.wish = cats[j].wish = 'buddy'; c.buddy = cats[j].buddy = pair++; wishes -= 2; return true;
-      }
-      const at = pick(c.sol); cell[K(at[0], at[1])][kind2] = 1; c.wish = kind2; wishes--; return true;
-    };
-    const order = shuffle(cats.map((x, i) => i));
-    if (n === 5) give(order[0], 'pillow');
-    if (n === 7) give(order[0], 'buddy');
-    for (const i of order) {
-      if (wishes <= 0) break;
-      if (cats[i].wish) continue;
-      const r = rnd();
-      if (n >= 7 && r < 0.3 && wishes >= 2 && pair <= 2 && give(i, 'buddy')) continue;
-      give(i, n >= 5 && r > 0.62 ? 'pillow' : 'sun');
-    }
-    if (n >= 6) { // a few spots nobody asked for
-      const bare = shuffle(cells.filter((c) => { const s = cell[K(c[0], c[1])]; return !s.sun && !s.pillow; }));
-      const extra = Math.min(bare.length, Math.floor(rnd() * 3));
-      for (let i = 0; i < extra; i++) cell[K(bare[i][0], bare[i][1])][rnd() < 0.6 ? 'sun' : 'pillow'] = 1;
-    }
+    // Cats used to ask for sun, a pillow or a buddy; that was dropped as too hard to read. No wishes are dealt,
+    // so the rest of the game (which still knows how to honour one) simply never meets any.
     if (n >= 4) { // clutter to tidy away first
       const count = n === 4 ? 2 : Math.min(5, 1 + Math.floor(n / 4));
       shuffle(cells.slice()).slice(0, count).forEach((c) => { cell[K(c[0], c[1])].toy = 1 + Math.floor(rnd() * 3); });
@@ -331,7 +304,7 @@
     const applyLook = () => { const r = room(); rootEl.style.setProperty('--cg-bg', r.bg); rootEl.style.setProperty('--cg-ink', r.ink); rootEl.style.setProperty('--cg-btn', r.btn); rootEl.style.setProperty('--cg-sh', r.sh); if (opt.onLook) { try { opt.onLook(r); } catch (e) { /* the host's business */ } } };
     const sheet = (node, solid) => { winBox.replaceChildren(node); winBox.classList.toggle('solid', !!solid); winBox.classList.add('on'); };
     const closeSheet = () => winBox.classList.remove('on');
-    const DIFFS = [['سهل', 'Easy', 'سجادة صغيرة وقطط صغيرة', 'A small rug and small cats'], ['متوسط', 'Medium', 'السجادة بتكبر وشكلها بيتغير', 'The rug grows and changes shape'], ['صعب', 'Hard', 'سجادة كبيرة وطلبات كتير من الأول', 'A big rug and many wishes from the start']];
+    const DIFFS = [['سهل', 'Easy', 'سجادة صغيرة وقطط صغيرة', 'A small rug and small cats'], ['متوسط', 'Medium', 'السجادة بتكبر وشكلها بيتغير', 'The rug grows and changes shape'], ['صعب', 'Hard', 'سجادة كبيرة وقطط كتير من الأول', 'A big rug and many cats from the start']];
     function home() {
       const box = el('div', 'catsg-home');
       const h3 = el('h3'); h3.textContent = opt.title || T('بسبس', 'Bsbs'); const sub = el('p'); sub.textContent = T('اختار المستوى اللي يناسبك', 'Pick your difficulty');
@@ -469,14 +442,12 @@
     const TIPS = {
       1: ['اسحب كل قطة للسجادة لحد ما تتملي كلها. دوسة على القطة بتلفّها.', 'Drag each cat onto the rug until it is full. Tap a cat to turn it.'],
       2: ['مفيش وقت بيجري، خد راحتك. اللمبة بتساعدك لو وقفت، ومن غيرها بتاخد ٣ نجوم.', 'No clock here, take your time. The bulb helps when stuck; without it you get three stars.'],
-      3: ['القطة اللي عليها علامة شمس لازم جزء منها يبقى فوق مربع شمس أصفر، وإلا المستوى مش هيخلص.', 'A cat with a sun badge must have part of it on a yellow sunbeam square, or the level will not finish.'],
+      3: ['القطة بتتلف بدوسة عليها، حتى وهي على السجادة. مفيش وقت، خد راحتك.', 'Tap a cat to turn it, even on the rug. No clock, take your time.'],
       4: ['في لعب مرمية على السجادة: دوس عليها عشان تشيلها الأول.', 'There are toys on the rug: tap them away first.'],
-      5: ['القطة اللي عليها علامة مخدة لازم جزء منها يبقى فوق مخدة زرقا.', 'A cat with a pillow badge must have part of it on a blue pillow.'],
-      6: ['من هنا السجادة شكلها بيتغير كل مستوى.', 'From here on the rug changes shape every level.'],
-      7: ['القطتين اللي عليهم قلب بنفس اللون أصحاب: لازم يبقوا لازقين في بعض.', 'Two cats with the same heart are buddies: they must touch.']
+      6: ['من هنا السجادة شكلها بيتغير كل مستوى.', 'From here on the rug changes shape every level.']
     };
-    const HARD = ['شمس ومخدة = القطة عايزاهم تحتها · قلب = قطتين أصحاب يلزقوا في بعض · دوس على اللعب عشان تشيلها', 'Sun and pillow: the cat wants one under it · heart: two buddies must touch · tap toys away'];
-    const tipOf = () => (diff === 1 ? TIPS[level] : diff === 0 ? TIPS[level <= 4 ? level : level === 6 ? 5 : level === 7 ? 6 : 0] : level === 1 ? HARD : null);
+    const HARD = ['سجادة كبيرة وقطط كتير. دوس على اللعب عشان تشيلها، واللمبة بتساعدك لو وقفت.', 'A big rug and many cats. Tap toys away; the bulb helps when you are stuck.'];
+    const tipOf = () => (diff === 1 ? TIPS[level] : diff === 0 ? TIPS[level <= 4 ? level : level === 7 ? 6 : 0] : level === 1 ? HARD : null);
     const baseTip = () => { const x = tipOf() || ['اسحب القطط للسجادة · دوسة بتلف القطة · اللمبة بتساعدك لو وقفت', 'Drag cats onto the rug · tap to turn · the bulb helps when stuck']; return T(x[0], x[1]); };
     const say = (text, warn) => { tip.textContent = text; tip.classList.toggle('warn', !!warn); };
 
