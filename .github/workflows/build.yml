@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, bsbs-android]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -57,26 +57,14 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "out/Bsbs-${{ steps.ver.outputs.name }}.apk"
           ls -la out
 
-      # Run artifacts are skipped when the account's artifact storage is full, so the APK is also
-      # kept on its own branch, where it can always be downloaded.
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
           name: Bsbs-${{ steps.ver.outputs.name }}
           path: out/*.apk
 
-      - name: Keep the APK on the bsbs-apk branch
-        if: github.ref != 'refs/heads/main'
-        run: |
-          mkdir apk && cp out/*.apk apk/ && cd apk
-          git init -q -b bsbs-apk
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -q -m "Bsbs ${{ steps.ver.outputs.name }} (build ${{ steps.ver.outputs.code }})"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" bsbs-apk
-
       - name: Release
-        if: steps.ver.outputs.release == 'true' && github.ref == 'refs/heads/main'
+        if: steps.ver.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.name }}
