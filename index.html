@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>بسبس</title>
+<meta name="theme-color" content="#f6dcc4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="بسبس">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+@font-face{font-family:"Baloo Bhaijaan 2";font-weight:400 800;font-display:swap;src:url(fonts/baloo-bhaijaan-2-arabic-wght-normal.woff2) format("woff2");unicode-range:U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC}
+@font-face{font-family:"Baloo Bhaijaan 2";font-weight:400 800;font-display:swap;src:url(fonts/baloo-bhaijaan-2-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+html,body{margin:0;height:100%;overflow:hidden;background:#f6dcc4;font:16px/1.4 "Baloo Bhaijaan 2",system-ui,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;overscroll-behavior:none;touch-action:manipulation}
+#game{position:fixed;top:env(safe-area-inset-top);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left)}
+#game .catsg{border-radius:0}
+#add{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;background:#fff7ef;color:#4a2f2a;border-radius:18px;box-shadow:0 4px 0 #e2b99a,0 10px 24px #0003;padding:10px 12px 10px 6px;width:min(360px,92vw);font-size:14.5px;line-height:1.45}
+#add.on{display:flex}
+#add b{font-weight:800}
+#add button{font:inherit;font-size:20px;border:0;background:#0001;color:inherit;min-width:40px;min-height:40px;border-radius:99px;flex:none}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="add"><span>عشان تثبّت اللعبة على الموبايل: دوس زرار <b>المشاركة</b> تحت، وبعدين <b>Add to Home Screen</b>. بعدها بتشتغل من غير نت.</span><button id="addNo" type="button" aria-label="إخفاء">×</button></div>
+<script>
+// Older iPhones (before iOS 16) have no roundRect: draw it with arcs.
+{
+  const rr = function (x, y, w, h, r) {
+    r = Math.max(0, Math.min(Array.isArray(r) ? r[0] : r || 0, Math.abs(w) / 2, Math.abs(h) / 2));
+    this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath();
+  };
+  if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = rr;
+  if (window.Path2D && !Path2D.prototype.roundRect) Path2D.prototype.roundRect = rr;
+}
+</script>
+<script src="cats.js"></script>
+<script>
+{
+  const theme = document.querySelector('meta[name=theme-color]');
+  window.game = CatsGame.mount(document.getElementById('game'), {
+    haptics: true,
+    onLook: (room) => { document.body.style.background = room.bg; document.documentElement.style.background = room.bg; theme.content = room.bg; }
+  });
+  // Keeps the game available offline, and fetches a newer copy in the background when there is internet.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // In Safari on an iPhone or iPad, say once how to put the game on the home screen.
+  const add = document.getElementById('add');
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const installed = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  let seen = false; try { seen = localStorage.getItem('bsbs-add') === '1'; } catch (e) { /* private mode */ }
+  if (ios && !installed && !seen) add.classList.add('on');
+  document.getElementById('addNo').addEventListener('click', () => { add.classList.remove('on'); try { localStorage.setItem('bsbs-add', '1'); } catch (e) { /* fine */ } });
+}
+</script>
+</body>
+</html>
