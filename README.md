@@ -8,3 +8,10 @@ Build: every push to `main` runs `.github/workflows/build.yml`. When the version
 has no release yet, it publishes one with the signed APK, and installed copies then offer the update. Locally: `gradle assembleRelease`.
 
 To update the game, replace `app/src/main/assets/cats.js` and bump `appVersionName` in `app/build.gradle.kts`.
+
+## iPhone (web app)
+
+`web/` holds a small shell around the same game files. Every push to `main` assembles it (`web/build.sh`) and
+publishes it to the `gh-pages` branch, which GitHub Pages serves at https://mustafaaswany.github.io/bsbs/.
+On an iPhone: open the link in Safari, Share, then "Add to Home Screen". It works offline afterwards and picks
+up new versions by itself when opened with internet.

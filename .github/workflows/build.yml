@@ -77,3 +77,20 @@ jobs:
           body: |
             بسبس ${{ steps.ver.outputs.name }}
             نزّل ملف الـ APK وثبّته. التحديث بيتثبت فوق القديم، ومستوياتك وإعداداتك بتفضل زي ما هي.
+
+  # The web app (iPhone and anything with a browser): the same game files, served by GitHub Pages
+  # from the gh-pages branch.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Publish the web app to the gh-pages branch
+        run: |
+          V=$(sed -nE 's/.*appVersionName"\) as String\?\) \?: "([^"]+)".*/\1/p' app/build.gradle.kts)
+          web/build.sh "$RUNNER_TEMP/site" "$V-$GITHUB_RUN_NUMBER"
+          cd "$RUNNER_TEMP/site"
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Bsbs web $V (build $GITHUB_RUN_NUMBER)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" gh-pages
