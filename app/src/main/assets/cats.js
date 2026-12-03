@@ -175,7 +175,8 @@
   // ---------------------------------------------------------------- solver
   // Can the cats in `rem` exactly fill what is still empty? Row by row: the first empty cell must be
   // covered by the first cell of some cat, so every branch is forced. ok: true / false / null (gave up).
-  function solve(cells, isFilled, rem, limit) {
+  // accept(moves), when given, can turn down a complete filling (a cat without its wish) and the search goes on.
+  function solve(cells, isFilled, rem, limit, accept) {
     const order = cells.slice().sort(rowMajor);
     const idx = new Map(); order.forEach((c, i) => idx.set(K(c[0], c[1]), i));
     const filled = order.map((c) => (isFilled(c[0], c[1]) ? 1 : 0));
@@ -186,12 +187,13 @@
         if (!seen.has(key)) { seen.add(key); list.push({ cells: cs, ax: s[0][0], ay: s[0][1] }); }
         cs = rot(cs);
       }
-      return { p, list, key: [...seen].sort()[0] };
+      // same-shaped cats are interchangeable for filling, but not once one of them has a wish of its own
+      return { p, list, key: [...seen].sort()[0] + (accept && p.wish ? '#' + p.i : '') };
     });
     const used = opts.map(() => false); const moves = []; let nodes = 0; let cut = false;
     const rec = (from) => {
       let e = from; while (e < order.length && filled[e]) e++;
-      if (e === order.length) return true;
+      if (e === order.length) return !accept || accept(moves);
       if (++nodes > limit) { cut = true; return false; }
       const ex = order[e][0]; const ey = order[e][1]; const tried = new Set();
       for (let i = 0; i < opts.length; i++) {
@@ -263,8 +265,6 @@
 .catsg-card p{margin:0 0 14px;font-size:14.5px}
 .catsg-stars{display:flex;justify-content:center;gap:6px;margin:6px 0 10px;direction:ltr}
 .catsg-stars svg{width:44px;height:44px}
-.catsg-miss{margin:0 0 14px;padding:0 18px 0 0;text-align:start;font-size:14.5px}
-[dir=ltr] .catsg-miss{padding:0 0 0 18px}
 .catsg-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .catsg .catsg-go{background:#e8798f;color:#fff;box-shadow:0 4px 0 #b9506a;font-size:17px;padding:0 20px;min-height:44px}
 .catsg .catsg-go:active{box-shadow:0 1px 0 #b9506a}
@@ -462,17 +462,18 @@
     let L = null; let P = []; let occ = {}; let parts = []; let won = false; let time = 0; let dead = false;
     let W = 0; let H = 0; let DPR = 1; let board = { ox: 0, oy: 0, cs: 50 }; let tray = { x: 0, y: 0, w: 0, h: 0 };
     let grab = null; let ghost = null; let stuck = false; let placedSeq = 0; let raf = 0; const timers = new Set();
+    let hintsUsed = 0; // the stars: none used is three, one or two is two, more is one
     const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); if (!dead) fn(); }, ms); timers.add(id); };
     const rand = (a, b) => a + Math.random() * (b - a);
 
     const TIPS = {
       1: ['اسحب كل قطة للسجادة لحد ما تتملي كلها. دوسة على القطة بتلفّها.', 'Drag each cat onto the rug until it is full. Tap a cat to turn it.'],
-      2: ['مفيش وقت بيجري، خد راحتك. لو وقفت دوس على اللمبة.', 'No clock here, take your time. Stuck? Press the light bulb.'],
-      3: ['القطة اللي عليها علامة شمس بتحب تقعد في بقعة الشمس. حقق طلبها عشان تاخد ٣ نجوم.', 'A cat with a sun badge wants to lie in a sunbeam. Grant it for three stars.'],
+      2: ['مفيش وقت بيجري، خد راحتك. اللمبة بتساعدك لو وقفت، ومن غيرها بتاخد ٣ نجوم.', 'No clock here, take your time. The bulb helps when stuck; without it you get three stars.'],
+      3: ['القطة اللي عليها علامة شمس لازم جزء منها يبقى فوق مربع شمس أصفر، وإلا المستوى مش هيخلص.', 'A cat with a sun badge must have part of it on a yellow sunbeam square, or the level will not finish.'],
       4: ['في لعب مرمية على السجادة: دوس عليها عشان تشيلها الأول.', 'There are toys on the rug: tap them away first.'],
-      5: ['القطة اللي عليها علامة مخدة عايزة مخدة تحتها.', 'A cat with a pillow badge wants a pillow under it.'],
+      5: ['القطة اللي عليها علامة مخدة لازم جزء منها يبقى فوق مخدة زرقا.', 'A cat with a pillow badge must have part of it on a blue pillow.'],
       6: ['من هنا السجادة شكلها بيتغير كل مستوى.', 'From here on the rug changes shape every level.'],
-      7: ['القطتين اللي عليهم قلب بنفس اللون أصحاب: خليهم لازقين في بعض.', 'Two cats with the same heart are buddies: keep them touching.']
+      7: ['القطتين اللي عليهم قلب بنفس اللون أصحاب: لازم يبقوا لازقين في بعض.', 'Two cats with the same heart are buddies: they must touch.']
     };
     const HARD = ['شمس ومخدة = القطة عايزاهم تحتها · قلب = قطتين أصحاب يلزقوا في بعض · دوس على اللعب عشان تشيلها', 'Sun and pillow: the cat wants one under it · heart: two buddies must touch · tap toys away'];
     const tipOf = () => (diff === 1 ? TIPS[level] : diff === 0 ? TIPS[level <= 4 ? level : level === 6 ? 5 : level === 7 ? 6 : 0] : level === 1 ? HARD : null);
@@ -481,7 +482,7 @@
 
     function go(n) { if (n < 1 || n > top) return; wake(); level = n; persist(); startLevel(); mrrp(1.1); }
     function startLevel() {
-      L = genLevel(level, diff); won = false; occ = {}; ghost = null; stuck = false; grab = null; parts = []; placedSeq = 0;
+      L = genLevel(level, diff); won = false; occ = {}; ghost = null; stuck = false; grab = null; parts = []; placedSeq = 0; hintsUsed = 0;
       winBox.classList.remove('on');
       P = L.cats.map((c, i) => ({ ...c, i, x: 0, y: 0, s: 0.6, ts: 0.6, tx: 0, ty: 0, placed: null, seq: 0, sq: 0, wob: 0, blink: rand(1, 5), drag: false, hmm: false, solKey: keyOf(c.sol) }));
       lvlText.textContent = T('مستوى', 'Level') + ' ' + level;
@@ -547,7 +548,7 @@
       buddy: ['القطتين اللي عليهم نفس القلب أصحاب: لازم يبقوا لازقين في بعض.', 'The two cats with the same heart are buddies: they must touch.', 'القطتين اللي عليهم نفس القلب لازم يبقوا لازقين في بعض', 'The two cats with the same heart must touch']
     };
     // Said right when a cat lands without its wish, so the stars are no surprise at the end.
-    function nag(p) { if (!stuck && !won && unmet(p)) { const x = WISH[p.wish]; say(T(x[0], x[1]) + ' ' + T('(ده اللي بيجيب النجوم)', '(this is what earns the stars)'), true); p.wob = 0.5; } }
+    function nag(p) { if (!stuck && !won && unmet(p)) { const x = WISH[p.wish]; say(T(x[0], x[1]), true); p.wob = 0.5; } }
     // the nearest spot around where the cat is held that it fits
     function snapSpot(p) {
       const fx = (p.x - board.ox) / board.cs; const fy = (p.y - board.oy) / board.cs; let best = null; let low = 0.62;
@@ -560,10 +561,22 @@
     const filledBut = (lifted) => (x, y) => { const o = occ[K(x, y)]; return o !== undefined && !lifted.has(o); };
     // The fewest cats to pick up so the rest can still be finished: lift the latest ones until it works,
     // then put back every one that was not really in the way.
+    // Would every cat with a wish be content once these moves are added to the cats left on the rug?
+    const content = (lifted) => (moves) => {
+      const owner = new Map(); const where = new Map();
+      P.forEach((p) => { if (p.placed && !lifted.has(p.i)) { const abs = absCells(p); where.set(p.i, abs); abs.forEach((c) => owner.set(K(c[0], c[1]), p.i)); } });
+      moves.forEach((m) => { const abs = m.cells.map((c) => [m.gx + c[0], m.gy + c[1]]); where.set(m.p.i, abs); abs.forEach((c) => owner.set(K(c[0], c[1]), m.p.i)); });
+      return P.every((p) => {
+        const abs = where.get(p.i); if (!p.wish || !abs) return true;
+        if (p.wish !== 'buddy') return abs.some((c) => L.cell[K(c[0], c[1])][p.wish]);
+        const mate = P.find((q) => q !== p && q.buddy === p.buddy);
+        return abs.some((c) => N4.some((d) => owner.get(K(c[0] + d[0], c[1] + d[1])) === mate.i));
+      });
+    };
     function inTheWay() {
       const rem = P.filter((p) => !p.placed);
       const placed = P.filter((p) => p.placed).sort((a, b) => b.seq - a.seq);
-      const lifted = new Set(); const works = () => solve(L.cells, filledBut(lifted), rem.concat(P.filter((p) => lifted.has(p.i))), 60000).ok === true;
+      const lifted = new Set(); const works = () => solve(L.cells, filledBut(lifted), rem.concat(P.filter((p) => lifted.has(p.i))), 60000, content(lifted)).ok === true;
       let ok = false;
       for (const q of placed) { lifted.add(q.i); if (works()) { ok = true; break; } }
       if (!ok) return placed;
@@ -575,11 +588,13 @@
       P.forEach((p) => { p.hmm = false; });
       stuck = false;
       const rem = P.filter((p) => !p.placed);
-      if (won || !rem.length) { say(baseTip()); return; }
-      const res = solve(L.cells, filledBut(new Set()), rem, 60000);
+      if (won) { say(baseTip()); return; }
+      const res = rem.length ? solve(L.cells, filledBut(new Set()), rem, 60000, content(new Set())) : { ok: !P.some(unmet) };
       if (res.ok !== false) { say(baseTip()); return; }
       stuck = true;
       const block = inTheWay(); block.forEach((q) => { q.hmm = true; });
+      const picky = block.find(unmet) || P.find(unmet);
+      if (picky) { const x = WISH[picky.wish]; say(T(x[0], x[1]) + ' ' + T('حرّك اللي عليها علامة استفهام، أو دوس على اللمبة.', 'Move the ones with a question mark, or press the light bulb.'), true); return; }
       say(block.length === 1 ? T('بالترتيب ده مش هيفضل مكان للباقي. حرّك القطة اللي عليها علامة استفهام، أو دوس على اللمبة.', 'This way the others will not fit. Move the cat with the question mark, or press the light bulb.') : T('بالترتيب ده مش هيفضل مكان للباقي. حرّك القطط اللي عليها علامة استفهام، أو دوس على اللمبة.', 'This way the others will not fit. Move the cats with the question mark, or press the light bulb.'), true);
     }
     function hint() {
@@ -600,24 +615,29 @@
       const onPlan = P.every((p) => !p.placed || keyOf(absCells(p)) === p.solKey);
       let move = null;
       // prefer the spot the level was made with (it grants every wish) whenever the rest still fits after it
-      const free = onPlan ? null : rem.find((p) => p.sol.every((c) => occ[K(c[0], c[1])] === undefined) && solve(L.cells, (x, y) => occ[K(x, y)] !== undefined || p.sol.some((c) => c[0] === x && c[1] === y), rem.filter((q) => q !== p), 60000).ok === true);
-      if (onPlan) move = planMove(rem[0]); else if (free) move = planMove(free); else { const res = solve(L.cells, filledBut(new Set()), rem, 200000); if (res.ok) move = res.moves[0]; }
+      const free = onPlan ? null : rem.find((p) => p.sol.every((c) => occ[K(c[0], c[1])] === undefined) && solve(L.cells, (x, y) => occ[K(x, y)] !== undefined || p.sol.some((c) => c[0] === x && c[1] === y), rem.filter((q) => q !== p), 60000, (moves) => content(new Set())(moves.concat([planMove(p)]))).ok === true);
+      if (onPlan) move = planMove(rem[0]); else if (free) move = planMove(free); else { const res = solve(L.cells, filledBut(new Set()), rem, 200000, content(new Set())); if (res.ok) move = res.moves[0]; }
       if (!move) { // the search gave up: go back to the way the level was made
         P.forEach((p) => { if (p.placed && keyOf(absCells(p)) !== p.solKey) { unplace(p); p.ts = 0.6; } });
         move = planMove(P.find((q) => !q.placed));
       }
       const cells = move.cells.map((c) => [move.gx + c[0], move.gy + c[1]]);
       move.p.cells = move.cells; move.p.sq = 0.8; layoutTray();
-      ghost = { p: move.p, cells, until: time + 8 };
+      ghost = { p: move.p, cells, until: time + 8 }; hintsUsed++;
       chime();
       if (cells.some((c) => L.cell[K(c[0], c[1])].toy)) say(T('شيل اللعبة الأول بدوسة، وبعدين حط القطة اللي بتتنطط في المكان المنوّر.', 'Tap the toy away first, then put the bouncing cat on the glowing spot.'));
       else say(T('حط القطة اللي بتتنطط في المكان المنوّر.', 'Put the bouncing cat on the glowing spot.'));
     }
     function checkWin() {
       if (won || !L.cells.every((c) => occ[K(c[0], c[1])] !== undefined)) return;
+      const picky = P.find(unmet);
+      if (picky) { // full, but a cat is not where it wants to be: the level is not done yet
+        P.filter(unmet).forEach((p) => { p.wob = 1; }); meow(picky.pitch, 0.3);
+        const x = WISH[picky.wish]; say(T('السجادة اتملت، بس لسه: ', 'The rug is full, but not yet: ') + T(x[0], x[1]) + ' ' + T('اللمبة توريك.', 'The bulb can show you.'), true);
+        return;
+      }
       won = true; ghost = null;
-      const wishers = P.filter((p) => p.wish); const happy = wishers.filter(wishOk).length;
-      const stars = wishers.length ? 1 + Math.round((2 * happy) / wishers.length) : 3;
+      const stars = hintsUsed === 0 ? 3 : hintsUsed <= 2 ? 2 : 1;
       prog().stars[level] = Math.max(prog().stars[level] || 0, stars);
       if (level >= top) top = level + 1;
       persist(); bestBox.innerHTML = [0, 1, 2].map((i) => starSvg(i < prog().stars[level])).join('');
@@ -627,18 +647,11 @@
         const perfect = stars === 3;
         const card = el('div', 'catsg-card');
         card.append(el('h3', '', perfect ? T('كل القطط مبسوطة!', 'Every cat is happy!') : T('برافو!', 'Well done!')), el('div', 'catsg-stars', [0, 1, 2].map((i) => starSvg(i < stars)).join('')));
-        const line = el('p'); line.textContent = perfect ? T('كل قطة أخدت المكان اللي بتحبه.', 'Each cat got the spot it likes.') : T('السجادة اتملت، بس عشان النجمة التالتة:', 'The rug is full. For the third star:');
+        const line = el('p'); line.textContent = perfect ? T('حلّيتها من غير ولا تلميح.', 'Solved without a single hint.') : T('حلّيتها بمساعدة اللمبة. من غير تلميحات بتاخد ٣ نجوم.', 'Solved with help from the bulb. Without hints you get three stars.');
         const acts = el('div', 'catsg-acts');
-        card.append(line);
-        if (!perfect) {
-          const kinds = [...new Set(P.filter(unmet).map((p) => p.wish))]; const list = el('ul', 'catsg-miss');
-          kinds.forEach((k) => { const li = el('li'); li.textContent = T(WISH[k][2], WISH[k][3]); list.append(li); });
-          const fix = btn('', '', T('أصلّحها', 'Let me fix it'), () => { won = false; closeSheet(); review(); const first = P.find(unmet); if (first) { first.wob = 1; const x = WISH[first.wish]; say(T(x[0], x[1]) + ' ' + T('القطط اللي دايرتها حمرا هي اللي ناقصها حاجة.', 'Cats with a red ring are the ones missing something.'), true); } });
-          fix.textContent = T('أصلّحها', 'Let me fix it'); fix.dataset.act = 'fix';
-          card.append(list); acts.append(fix);
-        }
+        if (!perfect) acts.append(btn('', T('العب تاني', 'Play again'), T('العب تاني', 'Play again'), () => { startLevel(); mrrp(1); }));
         acts.append(btn('catsg-go', T('المستوى اللي بعده', 'Next level'), T('المستوى اللي بعده', 'Next level'), () => go(level + 1)));
-        card.append(acts); sheet(card, false);
+        card.append(line, acts); sheet(card, false);
         prevB.disabled = level <= 1; nextB.disabled = level >= top;
       }, 1300);
     }
@@ -765,7 +778,10 @@
         if (happy) { g.beginPath(); g.arc(ex2, ey2 + u * 0.03, u * 0.06, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); } else if (blink) { g.beginPath(); g.moveTo(ex2 - u * 0.05, ey2); g.lineTo(ex2 + u * 0.05, ey2); g.stroke(); } else { const ew = eyes === 'big' ? 0.07 : eyes === 'dot' ? 0.032 : 0.045; const eh = eyes === 'big' ? 0.09 : eyes === 'dot' ? 0.032 : 0.06; g.beginPath(); g.ellipse(ex2, ey2, u * ew, u * (eh + (p.drag ? 0.015 : 0)), 0, 0, 7); g.fill(); if (eyes !== 'dot') { g.fillStyle = '#fff'; g.beginPath(); g.arc(ex2 + u * ew * 0.35, ey2 - u * eh * 0.35, u * ew * 0.36, 0, 7); g.fill(); g.fillStyle = ink; } }
       }
       g.fillStyle = '#f08a9c'; g.beginPath(); g.moveTo(hx - u * 0.04, hy + u * 0.06); g.lineTo(hx + u * 0.04, hy + u * 0.06); g.lineTo(hx, hy + u * 0.11); g.closePath(); g.fill();
-      g.beginPath(); g.arc(hx - u * 0.04, hy + u * 0.13, u * 0.04, 0, Math.PI); g.stroke(); g.beginPath(); g.arc(hx + u * 0.04, hy + u * 0.13, u * 0.04, 0, Math.PI); g.stroke();
+      if (sad) { // a frown and slanted brows: this cat is not where it wants to be
+        g.beginPath(); g.arc(hx, hy + u * 0.21, u * 0.06, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+        for (const s of [-1, 1]) { g.beginPath(); g.moveTo(hx + s * u * 0.23, hy - u * 0.16); g.lineTo(hx + s * u * 0.09, hy - u * 0.11); g.stroke(); }
+      } else { g.beginPath(); g.arc(hx - u * 0.04, hy + u * 0.13, u * 0.04, 0, Math.PI); g.stroke(); g.beginPath(); g.arc(hx + u * 0.04, hy + u * 0.13, u * 0.04, 0, Math.PI); g.stroke(); }
       if (jelly) {
         g.fillStyle = shade(col.b, dark ? 0.25 : 0.45); g.strokeStyle = line; g.lineWidth = u * 0.035;
         for (const s of [-1, 1]) { g.beginPath(); g.ellipse(hx + s * u * 0.15, hy + u * 0.36, u * 0.09, u * 0.065, 0, 0, 7); g.fill(); g.stroke(); }
