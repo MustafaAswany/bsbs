@@ -30,7 +30,10 @@ jobs:
         run: |
           V=$(sed -nE 's/.*appVersionName"\) as String\?\) \?: "([^"]+)".*/\1/p' app/build.gradle.kts)
           echo "name=$V" >> "$GITHUB_OUTPUT"
-          echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          # The code must only ever grow, or phones refuse the update, so it comes from the version itself
+          # (1.2.3 -> 10203) and never from a run counter.
+          IFS=. read -r MA MI PA <<< "$V"
+          echo "code=$((MA * 10000 + MI * 100 + ${PA:-0}))" >> "$GITHUB_OUTPUT"
           if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "release=false" >> "$GITHUB_OUTPUT"
           else
