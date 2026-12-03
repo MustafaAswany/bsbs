@@ -543,9 +543,9 @@
       const mate = P.find((q) => q !== p && q.buddy === p.buddy); return !!mate && !!mate.placed;
     }
     const WISH = {
-      sun: ['القطة دي عايزة شمس: خلّي جزء منها فوق مربع شمس أصفر.', 'This cat wants sun: put part of it on a yellow sunbeam square.', 'قطة عايزة جزء منها فوق مربع شمس أصفر', 'A cat wants part of it on a yellow sunbeam square'],
-      pillow: ['القطة دي عايزة مخدة: خلّي جزء منها فوق مخدة زرقا.', 'This cat wants a pillow: put part of it on a blue pillow.', 'قطة عايزة جزء منها فوق مخدة زرقا', 'A cat wants part of it on a blue pillow'],
-      buddy: ['القطتين اللي عليهم نفس القلب أصحاب: لازم يبقوا لازقين في بعض.', 'The two cats with the same heart are buddies: they must touch.', 'القطتين اللي عليهم نفس القلب لازم يبقوا لازقين في بعض', 'The two cats with the same heart must touch']
+      sun: ['القطة المكشّرة عايزة شمس: خلّي جزء منها فوق مربع شمس أصفر.', 'The frowning cat wants sun: put part of it on a yellow sunbeam square.', 'قطة عايزة جزء منها فوق مربع شمس أصفر', 'A cat wants part of it on a yellow sunbeam square'],
+      pillow: ['القطة المكشّرة عايزة مخدة: خلّي جزء منها فوق مخدة زرقا.', 'The frowning cat wants a pillow: put part of it on a blue pillow.', 'قطة عايزة جزء منها فوق مخدة زرقا', 'A cat wants part of it on a blue pillow'],
+      buddy: ['القطتين المكشّرين أصحاب (عليهم نفس القلب): لازم يبقوا لازقين في بعض.', 'The two frowning cats are buddies (same heart): they must touch.', 'القطتين اللي عليهم نفس القلب لازم يبقوا لازقين في بعض', 'The two cats with the same heart must touch']
     };
     // Said right when a cat lands without its wish, so the stars are no surprise at the end.
     function nag(p) { if (!stuck && !won && unmet(p)) { const x = WISH[p.wish]; say(T(x[0], x[1]), true); p.wob = 0.5; } }
@@ -592,16 +592,19 @@
       const res = rem.length ? solve(L.cells, filledBut(new Set()), rem, 60000, content(new Set())) : { ok: !P.some(unmet) };
       if (res.ok !== false) { say(baseTip()); return; }
       stuck = true;
-      const block = inTheWay(); block.forEach((q) => { q.hmm = true; });
-      const picky = block.find(unmet) || P.find(unmet);
-      if (picky) { const x = WISH[picky.wish]; say(T(x[0], x[1]) + ' ' + T('حرّك اللي عليها علامة استفهام، أو دوس على اللمبة.', 'Move the ones with a question mark, or press the light bulb.'), true); return; }
-      say(block.length === 1 ? T('بالترتيب ده مش هيفضل مكان للباقي. حرّك القطة اللي عليها علامة استفهام، أو دوس على اللمبة.', 'This way the others will not fit. Move the cat with the question mark, or press the light bulb.') : T('بالترتيب ده مش هيفضل مكان للباقي. حرّك القطط اللي عليها علامة استفهام، أو دوس على اللمبة.', 'This way the others will not fit. Move the cats with the question mark, or press the light bulb.'), true);
+      // A question mark goes on at most two cats, and never on a frowning one: its own badge already says why.
+      const block = rem.length ? inTheWay().filter((q) => !unmet(q)) : [];
+      const show = block.length <= 2 ? block : [block.slice().sort((x, y) => y.seq - x.seq)[0]];
+      show.forEach((q) => { q.hmm = true; });
+      const picky = P.find(unmet);
+      if (picky) { const x = WISH[picky.wish]; say(T(x[0], x[1]) + ' ' + T('أو دوس على اللمبة.', 'Or press the light bulb.'), true); return; }
+      say(show.length ? T('بالترتيب ده مش هيفضل مكان للباقي. جرّب تحرّك القطة اللي عليها علامة استفهام، أو دوس على اللمبة.', 'This way the others will not fit. Try moving the cat with the question mark, or press the light bulb.') : T('بالترتيب ده مش هيفضل مكان للباقي. دوس على اللمبة توريك.', 'This way the others will not fit. Press the light bulb to see how.'), true);
     }
     function hint() {
       if (won || !L || grab) return;
       review();
       if (stuck) { // the bulb sends the cats that are in the way back to the basket
-        P.filter((p) => p.hmm).forEach((p) => { unplace(p); p.hmm = false; p.ts = 0.6; p.sq = 0.8; });
+        inTheWay().forEach((p) => { unplace(p); p.ts = 0.6; p.sq = 0.8; }); P.forEach((p) => { p.hmm = false; });
         stuck = false; mrrp(0.9);
       }
       const offPlan = (p) => p.placed && keyOf(absCells(p)) !== p.solKey;
@@ -633,7 +636,7 @@
       const picky = P.find(unmet);
       if (picky) { // full, but a cat is not where it wants to be: the level is not done yet
         P.filter(unmet).forEach((p) => { p.wob = 1; }); meow(picky.pitch, 0.3);
-        const x = WISH[picky.wish]; say(T('السجادة اتملت، بس لسه: ', 'The rug is full, but not yet: ') + T(x[0], x[1]) + ' ' + T('اللمبة توريك.', 'The bulb can show you.'), true);
+        const x = WISH[picky.wish]; const n = P.filter(unmet).length; say(T('السجادة اتملت، بس لسه في ' + (n === 2 ? 'قطتين مش راضيين. ' : n > 2 ? n + ' قطط مش راضية. ' : 'قطة مش راضية. '), 'The rug is full, but ' + (n > 1 ? n + ' cats are' : 'one cat is') + ' not content. ') + T(x[0], x[1]) + ' ' + T('أو دوس على اللمبة.', 'Or press the light bulb.'), true);
         return;
       }
       won = true; ghost = null;
@@ -790,11 +793,13 @@
       if (p.drag) { g.fillStyle = '#c4506a'; g.beginPath(); g.ellipse(hx, hy + u * 0.2, u * 0.035, u * 0.045, 0, 0, 7); g.fill(); }
       // what it wishes for, or the question mark of a cat in the way
       const bx = hx + u * 0.4; const by = hy - u * 0.36; const br = u * 0.19;
+      const qx = hx - u * 0.4;
       if (p.hmm) {
-        g.fillStyle = '#ffd65a'; g.strokeStyle = '#4a2f2a'; g.lineWidth = u * 0.035; g.beginPath(); g.arc(bx, by, br, 0, 7); g.fill(); g.stroke();
-        g.strokeStyle = '#4a2f2a'; g.lineWidth = u * 0.05; g.beginPath(); g.arc(bx, by - br * 0.22, br * 0.3, Math.PI * 1.1, Math.PI * 0.5); g.lineTo(bx, by + br * 0.2); g.stroke();
-        g.fillStyle = '#4a2f2a'; g.beginPath(); g.arc(bx, by + br * 0.52, u * 0.028, 0, 7); g.fill();
-      } else if (p.wish) {
+        g.fillStyle = '#ffd65a'; g.strokeStyle = '#4a2f2a'; g.lineWidth = u * 0.035; g.beginPath(); g.arc(qx, by, br, 0, 7); g.fill(); g.stroke();
+        g.strokeStyle = '#4a2f2a'; g.lineWidth = u * 0.05; g.beginPath(); g.arc(qx, by - br * 0.22, br * 0.3, Math.PI * 1.1, Math.PI * 0.5); g.lineTo(qx, by + br * 0.2); g.stroke();
+        g.fillStyle = '#4a2f2a'; g.beginPath(); g.arc(qx, by + br * 0.52, u * 0.028, 0, 7); g.fill();
+      }
+      if (p.wish) {
         const ok = p.placed && wishOk(p);
         g.fillStyle = ok ? '#8fdc9c' : '#fff'; g.strokeStyle = ok ? '#3f9a52' : sad ? '#e0566f' : '#4a2f2a'; g.lineWidth = u * (sad ? 0.065 : 0.035); g.beginPath(); g.arc(bx, by, br * (sad ? 1.08 + 0.12 * Math.abs(Math.sin(time * 5)) : 1), 0, 7); g.fill(); g.stroke();
         if (p.wish === 'sun') {

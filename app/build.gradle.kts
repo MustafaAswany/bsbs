@@ -2,8 +2,8 @@ plugins {
     id("com.android.application")
 }
 
-val appVersionName = (project.findProperty("appVersionName") as String?) ?: "1.1.2"
-val appVersionCode = ((project.findProperty("appVersionCode") as String?) ?: "1.1.2").toInt()
+val appVersionName = (project.findProperty("appVersionName") as String?) ?: "1.1.3"
+val appVersionCode = ((project.findProperty("appVersionCode") as String?) ?: "1.1.3").toInt()
 
 android {
     namespace = "com.aswany.bsbs"
